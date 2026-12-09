@@ -877,7 +877,26 @@ def test_upgrade_from_0_3_0(
             assert actions["module.rds.aws_sns_topic_subscription.email[0]"] == [
                 "no-op"
             ]
-            assert actions["module.rds.aws_db_instance.this"] == ["no-op"]
+            # The instance is left as it is, but for its module_version tag, which names the module's release:
+            # UPGRADE_FROM before, this branch's version after (0.4.0 and later), so the plan updates it in place.
+            # Anything else that changes, or turns unknown, fails here.
+            instance = next(
+                rc["change"]
+                for rc in plan["resource_changes"]
+                if rc["address"] == "module.rds.aws_db_instance.this"
+            )
+            assert instance["actions"] in (["no-op"], ["update"]), instance["actions"]
+            changed = {
+                name
+                for name in instance["before"].keys() | instance["after"].keys()
+                if instance["before"].get(name) != instance["after"].get(name)
+            }
+            assert changed <= {"tags", "tags_all"}, changed
+            before_tags = dict(instance["before"]["tags"])
+            after_tags = dict(instance["after"]["tags"])
+            assert before_tags.pop("module_version") == UPGRADE_FROM
+            after_tags.pop("module_version")
+            assert after_tags == before_tags
             assert actions["module.rds.aws_kms_key.alarms[0]"] == ["create"]
             assert not [a for a, act in actions.items() if "delete" in act], actions
 
