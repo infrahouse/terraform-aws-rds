@@ -891,6 +891,21 @@ def test_upgrade_from_0_3_0(
                 for name in instance["before"].keys() | instance["after"].keys()
                 if instance["before"].get(name) != instance["after"].get(name)
             }
+
+            # A value that turns unknown ("known after apply") is null in "after", so the comparison above misses one
+            # that was null before; after_unknown marks it with true, at any depth of a nested attribute.
+            def has_unknown(value) -> bool:
+                if isinstance(value, dict):
+                    return any(has_unknown(item) for item in value.values())
+                if isinstance(value, list):
+                    return any(has_unknown(item) for item in value)
+                return value is True
+
+            changed |= {
+                name
+                for name, value in instance.get("after_unknown", {}).items()
+                if has_unknown(value)
+            }
             assert changed <= {"tags", "tags_all"}, changed
             before_tags = dict(instance["before"]["tags"])
             after_tags = dict(instance["after"]["tags"])
